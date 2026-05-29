@@ -1,6 +1,10 @@
 <script setup>
-import { ref, computed, reactive, nextTick, onMounted } from 'vue'
+import { ref, computed, reactive, nextTick, onMounted, watch } from 'vue'
 import gsap from 'gsap'
+import {
+  initAudio, playSfx, playBgm, setSfxVolume, setBgmVolume,
+  startAiThinkLoop, stopAiThinkLoop,
+} from './audio.js'
 
 // ===== CONSTANTS =====
 const SUITS = ['♠', '♥', '♦', '♣']
@@ -116,6 +120,7 @@ function bestPlay(hand, jokers) {
 }
 
 // ===== STATE =====
+const cardBackUrl = import.meta.env.BASE_URL + 'card-back.jpg'
 const gameState = ref('playing') // playing | shop | won | lost
 const currentBlindIndex = ref(0)
 const blindScore = ref(0)
@@ -192,6 +197,9 @@ function dealCards(count) {
   }
   hand.value = sortHand([...hand.value, ...newCards])
   nextTick(() => animateDealIn(newCards))
+  newCards.forEach((_, i) => {
+    setTimeout(() => playSfx('deal', { gain: 0.5 }), animDelay(60) * i)
+  })
 }
 
 function sortHand(cards) {
@@ -208,8 +216,10 @@ function toggleSelect(card) {
   const idx = selected.value.findIndex(c => c.id === card.id)
   if (idx >= 0) {
     selected.value.splice(idx, 1)
+    playSfx('select', { semitone: -2 }) // 取消选中音调略低
   } else if (selected.value.length < 5) {
     selected.value.push(card)
+    playSfx('select')
   }
 }
 
@@ -243,6 +253,7 @@ async function handlePlay() {
   playArea.value = [...cards]
   hand.value = hand.value.filter(c => !cards.find(x => x.id === c.id))
   selected.value = []
+  playSfx('whoosh')
 
   currentHandType.value = handType
   displayChips.value = handType.chips + cards.reduce((s,c)=>s+c.value, 0)
@@ -254,6 +265,7 @@ async function handlePlay() {
   for (let i = 0; i < cards.length; i++) {
     await sleep(animDelay(150))
     flyNumber(cards[i].value, 'chips', i)
+    playSfx('chip', { semitone: i }) // 每张音高升一个半音，强化连击感
   }
 
   // Step 4: Joker triggers
@@ -280,6 +292,7 @@ async function handlePlay() {
     if (multDelta || chipsDelta) {
       triggerJokerAnimation(joker.id)
       flyNumber(multDelta || chipsDelta, 'mult', 0)
+      playSfx('joker')
     }
   }
 
@@ -288,6 +301,7 @@ async function handlePlay() {
   // Step 5: Formula burst
   showFormula.value = true
   formulaText.value = `${displayChips.value} × ${displayMult.value} = ${score}`
+  playSfx('formula')
   await sleep(animDelay(800))
   showFormula.value = false
 
@@ -337,6 +351,7 @@ async function handleDiscard() {
   hand.value = hand.value.filter(c => !toDiscard.find(x => x.id === c.id))
   selected.value = []
   discardsLeft.value -= 1
+  playSfx('discard')
   await sleep(animDelay(200))
   dealCards(toDiscard.length)
 }
@@ -344,6 +359,7 @@ async function handleDiscard() {
 function toggleSort() {
   sortMode.value = sortMode.value === 'rank' ? 'suit' : 'rank'
   hand.value = sortHand(hand.value)
+  playSfx('sort')
 }
 
 async function handleAiPlay() {
@@ -356,12 +372,14 @@ async function handleAiPlay() {
     return
   }
 
+  startAiThinkLoop()
   await sleep(animDelay(800))
 
   const best = bestPlay(hand.value, ownedJokers.value)
   selected.value = best.length ? best : [...hand.value].slice(0, Math.min(5, hand.value.length))
 
   aiThinking.value = false
+  stopAiThinkLoop()
   await sleep(200)
   handlePlay()
 }
@@ -375,14 +393,18 @@ function setupShop() {
 }
 
 function buyJoker(joker) {
-  if (coins.value < joker.price) return
-  if (ownedJokers.value.length >= 5) return
+  if (coins.value < joker.price || ownedJokers.value.length >= 5) {
+    playSfx('error')
+    return
+  }
   coins.value -= joker.price
   ownedJokers.value.push({ ...joker })
   soldItems.value.push(joker.id)
+  playSfx('buy')
 }
 
 function skipShop() {
+  playSfx('skip')
   currentBlindIndex.value += 1
   // Reset for next blind
   handsLeft.value = 4
@@ -457,11 +479,17 @@ function triggerJokerAnimation(jokerId) {
 async function animateScoreCount(from, to) {
   const dur = animDelay(600)
   const start = Date.now()
+  let lastTickAt = 0
   return new Promise(resolve => {
     function tick() {
       const elapsed = Date.now() - start
       const t = Math.min(elapsed / dur, 1)
       blindScore.value = Math.round(from + (to - from) * t)
+      // 分数滚动期间连续 tick 声，音高随进度上扬
+      if (elapsed - lastTickAt >= 55 && t < 1) {
+        lastTickAt = elapsed
+        playSfx('scoreTick', { semitone: Math.round(t * 12), gain: 0.5 })
+      }
       if (t < 1) requestAnimationFrame(tick)
       else { blindScore.value = to; resolve() }
     }
@@ -491,10 +519,36 @@ function saveSettings() {
   localStorage.setItem('balatro.settings', JSON.stringify(settings))
 }
 
+function toggleSettings() {
+  showSettings.value = !showSettings.value
+  playSfx('ui')
+}
+
+function closeSettings() {
+  showSettings.value = false
+  playSfx('ui', { semitone: -2 })
+}
+
+// ===== AUDIO WIRING =====
+// 音量滑块实时生效（v-model 已绑定 settings，watch 同步到音频总线）
+watch(() => settings.sfxVolume, v => setSfxVolume(Number(v)))
+watch(() => settings.bgmVolume, v => setBgmVolume(Number(v)))
+
+// 场景切换：BGM 切换 + 胜负结果音
+watch(gameState, (state) => {
+  if (state === 'playing') playBgm('main')
+  else if (state === 'shop') playBgm('shop')
+  else if (state === 'won') { playBgm(null); playSfx('win') }
+  else if (state === 'lost') { playBgm(null); playSfx('lose') }
+})
+
 // ===== LIFECYCLE =====
 onMounted(() => {
   loadSettings()
+  initAudio({ sfxVolume: settings.sfxVolume, bgmVolume: settings.bgmVolume })
   initGame()
+  // 首次进入即为 playing，watch 不会触发，主动起 BGM（会等待首次交互解锁）
+  playBgm('main')
 })
 </script>
 
@@ -503,12 +557,12 @@ onMounted(() => {
     <!-- Settings Button -->
     <button
       class="px-btn px-btn-settings settings-trigger"
-      @click="showSettings = !showSettings"
+      @click="toggleSettings"
       aria-label="设置"
     >⚙️</button>
 
     <!-- Settings Modal -->
-    <div v-if="showSettings" class="modal-overlay" @click.self="showSettings = false">
+    <div v-if="showSettings" class="modal-overlay" @click.self="closeSettings">
       <div class="modal-box">
         <div class="modal-title font-ui">游戏设置</div>
 
@@ -543,7 +597,7 @@ onMounted(() => {
           ></div>
         </div>
 
-        <button class="px-btn px-btn-play font-ui" style="margin-top:16px;width:100%" @click="showSettings=false">关闭</button>
+        <button class="px-btn px-btn-play font-ui" style="margin-top:16px;width:100%" @click="closeSettings">关闭</button>
       </div>
     </div>
 
@@ -767,7 +821,7 @@ onMounted(() => {
           </div>
 
           <!-- Deck pile (absolute) -->
-          <div class="deck-pile" ref="deckRef">
+          <div class="deck-pile" ref="deckRef" :style="{ '--card-back': `url(${cardBackUrl})` }">
             <div class="deck-layer deck-layer-3"></div>
             <div class="deck-layer deck-layer-2"></div>
             <div class="deck-layer deck-layer-1">
@@ -1241,20 +1295,30 @@ onMounted(() => {
   width: 80px;
   height: 118px;
   border-radius: 9px;
-  background: linear-gradient(135deg, #1a3068, #0f2050);
+  background-image: var(--card-back);
+  background-size: cover;
+  background-position: center;
   border: 2px solid rgba(74, 107, 255, 0.5);
 }
-.deck-layer-3 { top: 4px; left: 4px; opacity: 0.4; }
-.deck-layer-2 { top: 2px; left: 2px; opacity: 0.7; }
+.deck-layer-3 { top: 4px; left: 4px; opacity: 0.5; }
+.deck-layer-2 { top: 2px; left: 2px; opacity: 0.75; }
 .deck-layer-1 {
   top: 0; left: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #1e3a7a, #0f2050);
   box-shadow: 0 4px 12px rgba(0,0,0,0.5);
 }
-.deck-count { font-size: 24px; color: #4dd6ff; font-family: 'VT323', monospace; }
+.deck-count {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  font-size: 18px;
+  color: #fff;
+  font-family: 'VT323', monospace;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: rgba(15, 32, 80, 0.9);
+  border: 1px solid rgba(74, 107, 255, 0.6);
+  text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+}
 
 /* Formula overlay */
 .formula-overlay {
