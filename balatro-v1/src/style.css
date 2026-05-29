@@ -1,0 +1,182 @@
+/* ===== CSS Variables ===== */
+:root {
+  --bg-deep: #0a1438;
+  --bg-water: #1a2858;
+  --bg-glow: #2d4080;
+  --sb-blue: #4a6bff;
+  --chips-from: #4dd6ff;
+  --chips-to: #2196f3;
+  --mult-from: #ff8844;
+  --mult-to: #ff3344;
+  --gold: #ffc857;
+  --text: #ffffff;
+  --muted: #8a9bbf;
+  --paper-1: #fff8e1;
+  --paper-2: #f7e9c4;
+  --rare-common: #6cb4d3;
+  --rare-rare: #e34b6f;
+  --rare-legend: #b577ff;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  background: linear-gradient(135deg, #0a1438 0%, #1a2858 50%, #0a1438 100%);
+  color: var(--text);
+  font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  position: relative;
+}
+
+/* Water texture overlay */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(74, 107, 255, 0.03) 2px,
+      rgba(74, 107, 255, 0.03) 4px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 20px,
+      rgba(77, 214, 255, 0.02) 20px,
+      rgba(77, 214, 255, 0.02) 22px
+    );
+  pointer-events: none;
+  z-index: 0;
+}
+
+#app {
+  width: 100%;
+  height: 100vh;
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+}
+
+/* Font utility classes */
+.font-ui {
+  font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+.font-score {
+  font-family: 'VT323', monospace;
+}
+
+.font-pixel {
+  font-family: 'Press Start 2P', monospace;
+}
+
+/* Button base */
+.px-btn {
+  min-height: 52px;
+  padding: 14px 26px;
+  border-radius: 12px;
+  font-family: 'Inter', 'PingFang SC', sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  border: 2px solid rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  position: relative;
+}
+
+.px-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.1);
+}
+
+.px-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  filter: brightness(0.92);
+}
+
+.px-btn:disabled {
+  opacity: 0.45;
+  filter: grayscale(0.3);
+  cursor: not-allowed;
+}
+
+/* Button variants */
+.px-btn-play {
+  background: linear-gradient(180deg, #34d399, #10b981);
+  box-shadow: 0 5px 0 #047857;
+  color: white;
+}
+.px-btn-play:hover:not(:disabled) {
+  background: linear-gradient(180deg, #6ee7b7, #34d399);
+}
+.px-btn-play:active:not(:disabled) {
+  box-shadow: 0 2px 0 #047857;
+}
+
+.px-btn-discard {
+  background: linear-gradient(180deg, #fb7185, #ef4444);
+  box-shadow: 0 5px 0 #991b1b;
+  color: white;
+}
+.px-btn-discard:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fda4af, #fb7185);
+}
+.px-btn-discard:active:not(:disabled) {
+  box-shadow: 0 2px 0 #991b1b;
+}
+
+.px-btn-sort {
+  background: rgba(99, 102, 241, 0.28);
+  border-color: rgba(99, 102, 241, 0.5);
+  color: #c7d2fe;
+}
+.px-btn-sort:hover:not(:disabled) {
+  background: rgba(67, 56, 202, 0.4);
+}
+
+.px-btn-settings {
+  background: linear-gradient(180deg, #fbbf24, #d97706);
+  box-shadow: 0 4px 0 #92400e;
+  color: white;
+}
+
+.px-btn-shop-skip {
+  background: linear-gradient(180deg, #818cf8, #4338ca);
+  box-shadow: 0 5px 0 #312e81;
+  color: white;
+}
+
+.px-btn-ai {
+  background: linear-gradient(180deg, #c084fc, #a855f7);
+  box-shadow: 0 5px 0 #581c87;
+  color: white;
+}
+.px-btn-ai.thinking {
+  animation: aiPulse 0.8s ease-in-out infinite;
+}
+
+@keyframes aiPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.75; transform: scale(0.97); }
+}
+
+/* Scrollbar hide */
+::-webkit-scrollbar { display: none; }
